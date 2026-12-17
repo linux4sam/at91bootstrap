@@ -57,6 +57,12 @@ config DDR_W972GG6KB_D2
 	depends on DDRC
 	help
 		Two W972GG6KB 4 Gbits
+config DDR_RBA5D2X
+	bool "DDR2 RB-A5D2X (legacy 512 Mbit configuration)"
+	depends on DDRC && SAMA5D2
+	help
+		Preserve the DDR2 geometry and timings from the RB-A5D2X
+		AT91Bootstrap 3.8 board implementation.
 config DDR_W971GG6SB_D2
 	bool "DDR2 W971GG6SB (SAMA5D2-SOM-EK)"
 	depends on DDRC

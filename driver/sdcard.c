@@ -25,7 +25,7 @@ static int sdcard_loadimage(char *filename, BYTE *dest)
 
 	fret = f_open(&file, filename, FA_OPEN_EXISTING | FA_READ);
 	if (fret != FR_OK) {
-		dbg_info("*** FATFS: f_open, filename: [%s]: error\n", filename);
+		dbg_info("*** FATFS: f_open, filename: [%s]: error %d\n", filename, fret);
 		ret = -1;
 		goto open_fail;
 	}

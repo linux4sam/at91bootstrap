@@ -136,6 +136,14 @@ static void ddram_reg_config(struct ddramc_register *ddramc_config)
 	cas = AT91C_DDRC2_CAS_3;
 	bank = AT91C_DDRC2_NB_BANKS_8;
 	ddramc_config->rtr = 0x30e;
+#elif defined(CONFIG_DDR_RBA5D2X)
+	type = AT91C_DDRC2_MD_DDR2_SDRAM;
+	dbw = AT91C_DDRC2_DBW_16_BITS;
+	col = AT91C_DDRC2_NC_DDR10_SDR9;
+	row = AT91C_DDRC2_NR_13;
+	cas = AT91C_DDRC2_CAS_3;
+	bank = AT91C_DDRC2_NB_BANKS_4;
+	ddramc_config->rtr = 0x511;
 #elif defined(CONFIG_DDR_W971GG6SB_D2)
 /* DDR2 (W971GG6SB = 8 Mwords x 8 Banks x 16 bits), total 1 Gbit in SiP on the SAMA5D2-SOM-EK */
 	type = AT91C_DDRC2_MD_DDR2_SDRAM;
@@ -525,6 +533,12 @@ static void ddram_reg_config(struct ddramc_register *ddramc_config)
 #endif
 #if defined(CONFIG_LPDDR2)
 						AT91C_DDRC2_ZQ_SHORT |
+#endif
+#if defined(CONFIG_DDR_RBA5D2X)
+						AT91C_DDRC2_DISABLE_RESET_DLL |
+						AT91C_DDRC2_WEAK_STRENGTH_RZQ7 |
+						AT91C_DDRC2_ENABLE_DLL |
+						AT91C_DDRC2_NDQS_ENABLED |
 #endif
 						AT91C_DDRC2_DECOD_INTERLEAVED |
 #if defined(CONFIG_DDR3)

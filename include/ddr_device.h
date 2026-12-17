@@ -241,7 +241,7 @@ static const struct ddram_timings ddr_ddram_timings = {
 	.trpa = 4,
 	.trtp = 2,
 	.tfaw = 9,
-#elif defined(CONFIG_DDR_W971GG6SB_D2)
+#elif defined(CONFIG_DDR_W971GG6SB_D2) || defined(CONFIG_DDR_RBA5D2X)
 /* DDR2 (W971GG6SB = 8 Mwords x 8 Banks x 16 bits), total 1 Gbit in SiP on the SAMA5D2-SOM-EK */
 /* all timings in nCK */
 	.tras = 7,

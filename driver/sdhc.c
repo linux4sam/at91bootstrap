@@ -734,7 +734,6 @@ static int sdhc_read_data(struct sd_data *data)
 	unsigned int block = 0;
 	unsigned short i;
 	unsigned int *tmp;
-	int done = 0;
 
 	timeout = 100000;
 	do {
@@ -754,8 +753,8 @@ static int sdhc_read_data(struct sd_data *data)
 
 			return -1;
 		}
-		if (((normal_status & SDMMC_NISTR_BRDRDY) ||
-			(normal_status & SDMMC_NISTR_BWRRDY)) && !done ) {
+		if ((normal_status & SDMMC_NISTR_BRDRDY) ||
+			(normal_status & SDMMC_NISTR_BWRRDY)) {
 			psr = sdhc_readl(SDMMC_PSR);
 			if (data->direction == SD_DATA_DIR_RD &&
 				!(psr & SDMMC_PSR_BUFRDEN))
@@ -773,23 +772,17 @@ static int sdhc_read_data(struct sd_data *data)
 			}
 
 			data->buff += data->blocksize;
-			if (++block >= data->blocks) {
-				done = 1;
-				goto sdhc_read_data_reset;
-			}
+			if (++block >= data->blocks)
+				break;
 		}
 
 		if (timeout-- > 0) {
 			udelay(10);
 		} else {
-			dbg_loud("SDHC: Transfer data timeout\n");
-			goto sdhc_read_data_reset;
+			dbg_info("SDHC: Transfer data timeout\n");
+			return -1;
 		}
-	} while (!(normal_status & SDMMC_NISTR_TRFC) && !done);
-
-	return 0;
-
-sdhc_read_data_reset:
+	} while (!(normal_status & SDMMC_NISTR_TRFC));
 	/* There is an issue when writing data,
 	 * even after the whole data has been written, the SDMMC will not
 	 * trigger TRFC in some cases. Check for WTACT for that.
@@ -799,20 +792,14 @@ sdhc_read_data_reset:
 	 */
 	if (data->direction == SD_DATA_DIR_WR &&
 		(sdhc_readl(SDMMC_PSR) & SDMMC_PSR_WTACT)) {
-		/* wait for BWRRDY to be cleared */
-		unsigned int timeout2 = 10000;
-		do {
-			normal_status = sdhc_readw(SDMMC_NISTR);
-		} while (timeout2-- && (normal_status & SDMMC_NISTR_BWRRDY));
+		normal_status = sdhc_readw(SDMMC_NISTR);
+		error_status = sdhc_readw(SDMMC_EISTR);
+		sdhc_software_reset_dat();
+		sdhc_software_reset_cmd();
+		sdhc_writew(SDMMC_EISTR, error_status);
+		sdhc_writew(SDMMC_NISTR, normal_status);
 	}
-
-	error_status = sdhc_readw(SDMMC_EISTR);
-	sdhc_software_reset_dat();
-	sdhc_software_reset_cmd();
-	sdhc_writew(SDMMC_EISTR, error_status);
-	sdhc_writew(SDMMC_NISTR, normal_status);
-
-	return -1;
+	return 0;
 }
 
 static int sdhc_send_command(struct sd_command *sd_cmd, struct sd_data *data)
@@ -920,11 +907,15 @@ static int sdhc_send_command(struct sd_command *sd_cmd, struct sd_data *data)
 	timeout = 400000;
 	do {
 		normal_status = sdhc_readw(SDMMC_NISTR);
+		if (normal_status & SDMMC_NISTR_ERRINT)
+			break;
 	} while ((--timeout) &&
 		 ((normal_status & normal_status_mask) != normal_status_mask));
 
 	if (!timeout)
 		dbg_very_loud("SDHC: Timeout waiting for command complete\n");
+
+	sdhc_writew(SDMMC_NISTR, normal_status & ~(SDMMC_NISTR_BWRRDY | SDMMC_NISTR_BRDRDY));
 
 	if ((normal_status & normal_status_mask) == normal_status_mask) {
 		if (sd_cmd->resp_type == SD_RESP_TYPE_R2) {
@@ -937,7 +928,11 @@ static int sdhc_send_command(struct sd_command *sd_cmd, struct sd_data *data)
 		/* if we have data but not using block transfer, we use PIO mode */
 		if (data && (!sdhc_host.caps_adma2 || (sd_cmd->cmd != SD_CMD_READ_SINGLE_BLOCK &&
 		    sd_cmd->cmd != SD_CMD_READ_MULTIPLE_BLOCK))) {
-			sdhc_read_data(data);
+			ret = sdhc_read_data(data);
+			if (ret) {
+				dbg_info("SDHC: data transfer failed for command %u\n", sd_cmd->cmd);
+				return ret;
+			}
 		} else if (data && sdhc_host.caps_adma2) {
 			/* otherwise, ADMA will carry the data for us */
 			/* Let's wait for ADMA to finish transferring */
@@ -956,6 +951,8 @@ static int sdhc_send_command(struct sd_command *sd_cmd, struct sd_data *data)
 		ret = 0;
 	} else {
 		error_status = sdhc_readw(SDMMC_EISTR);
+		dbg_info("SDHC: command %u failed, status %x, error %x\n",
+			 sd_cmd->cmd, normal_status, error_status);
 
 		sdhc_software_reset_cmd();
 
@@ -966,13 +963,6 @@ static int sdhc_send_command(struct sd_command *sd_cmd, struct sd_data *data)
 
 		ret = -1;
 	}
-
-	/* clear the status after command and transfer completed, except for read and write ready.
-	 * those will be cleared by the read/write data routine, which
-	 * bases itself on the fact that the hardware is ready to receive data
-	 * or has data ready to be read
-	 */
-	sdhc_writew(SDMMC_NISTR, normal_status & ~(SDMMC_NISTR_BWRRDY | SDMMC_NISTR_BRDRDY));
 
 	return ret;
 }

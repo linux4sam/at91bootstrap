@@ -108,7 +108,7 @@ static int sd_cmd_app_sd_send_op_cmd(struct sd_card *sdcard,
 	command->argu = host->caps_voltages
 				& OCR_VOLTAGE_27_36_MASK;
 
-	if (host->caps_voltages | SD_OCR_VDD_165_195)
+	if (host->caps_uhs && (host->caps_voltages & SD_OCR_VDD_165_195))
 		command->argu |= SD_OCR_S18R | SD_OCR_XPC;
 
 	if (capacity_support)
@@ -1604,15 +1604,19 @@ int sdcard_initialize(void)
 
 	/* Card Indentification Mode */
 	ret = sdcard_identification(sdcard);
-	if (ret)
+	if (ret) {
+		dbg_info("SD: identification failed: %d\n", ret);
 		return ret;
+	}
 
 	if (sdcard->card_type == CARD_TYPE_SD)
 		ret = sd_initialization(sdcard);
 	else
 		ret = mmc_initialization(sdcard);
-	if (ret)
+	if (ret) {
+		dbg_info("SD/MMC: initialization failed: %d\n", ret);
 		return ret;
+	}
 
 	return 0;
 }
